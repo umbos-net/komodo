@@ -1,0 +1,73 @@
+name: komodo
+services:
+  mongo:
+    container_name: komodo_mongo
+    image: mongo
+    command: --quiet --wiredTigerCacheSizeGB 0.25
+    restart: unless-stopped
+    networks:
+      - default
+    volumes:
+      - mongo-data:/data/db
+      - mongo-config:/data/configdb
+    env_file:
+      - ./.env.default
+      - ./.env
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${KOMODO_DATABASE_USERNAME}
+      MONGO_INITDB_ROOT_PASSWORD: ${KOMODO_DATABASE_PASSWORD}
+    labels:
+      komodo.skip:
+  core:
+    container_name: komodo_core
+    image: ghcr.io/moghtech/komodo-core:2
+    init: true
+    restart: unless-stopped
+    depends_on:
+      - mongo
+    networks:
+      - default
+      - traefik
+    ports:
+      - 9120:9120
+    volumes:
+      - keys:/config/keys
+      - /etc/komodo/backups:/backups
+    env_file:
+      - ./.env.default
+      - ./.env
+    environment:
+      KOMODO_DATABASE_ADDRESS: mongo:27017
+    labels:
+      traefik.docker.network: "traefik"
+      traefik.enable: "true"
+      traefik.http.routers.komodo.rule: "Host(`komodo.umbos.net`)"
+      traefik.http.routers.komodo.entrypoints: "https"
+      traefik.http.routers.komodo.tls: "true"
+      traefik.http.routers.komodo.tls.certresolver: "cloudflare"
+      traefik.http.services.komodo.loadbalancer.server.port: "9120"
+  periphery:
+    container_name: komodo_periphery
+    image: ghcr.io/moghtech/komodo-periphery:2
+    init: true
+    restart: unless-stopped
+    depends_on:
+      - core
+    networks:
+      - default
+    volumes:
+      - keys:/config/keys
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /proc:/proc
+      - /etc/komodo:/etc/komodo
+    env_file:
+      - ./.env.default
+      - ./.env
+networks:
+  default:
+  traefik:
+    external: true
+volumes:
+  mongo-data:
+  mongo-config:
+  keys:
